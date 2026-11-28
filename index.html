@@ -57,7 +57,7 @@ label{font-weight:600;display:block;margin:0 0 6px}
 .liste{list-style:none;margin:0;padding:0}
 .liste li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .sil{background:none;border:0;color:var(--soft);font:inherit;font-size:20px;cursor:pointer;width:44px;height:44px}
-.uyari{border-left:4px solid var(--hat);padding:10px 14px;background:var(--panel);border-radius:0 10px 10px 0;margin:0 0 8px}
+.uyari{border-left:4px solid var(--soft);padding:10px 14px;background:var(--panel);border-radius:0 10px 10px 0;margin:0 0 8px}
 .uyari.kirmizi{border-color:var(--red)}
 .uyari.yesil{border-color:var(--green)}
 .sohbet{display:grid;gap:10px;margin-bottom:12px}
@@ -67,6 +67,10 @@ label{font-weight:600;display:block;margin:0 0 6px}
 .iki{display:grid;gap:20px}
 @media(min-width:860px){.iki{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .akis li{grid-template-columns:auto minmax(0,1fr)}
+.hafta{display:grid;grid-template-columns:5.5em repeat(7,minmax(0,1fr));gap:5px;align-items:center;margin-bottom:5px;font-size:14px}
+.hafta i{display:block;aspect-ratio:1;max-height:36px;border-radius:6px}
+.gunbas b{font-size:12px;font-weight:600;color:var(--soft);text-align:center}
+.alanlar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .nokta{width:12px;height:12px;border-radius:50%}
 .not{font-size:14px;color:var(--soft);margin-top:8px}
 @media(prefers-reduced-motion:no-preference){.tren{animation:git 6s linear infinite}}
@@ -81,7 +85,7 @@ const MODULLER=[
  {id:'harcama',ad:'Harcama takibi',alt:'Hızlı kayıt, kategori, aylık durum',renk:'#e6261f',hazir:true},
  {id:'finans',ad:'Finans koçu',alt:'Bütçe, borç sırası, aylık değerlendirme',renk:'#ffb400',hazir:true},
  {id:'pt',ad:'Personal trainer',alt:'Program, antrenman kaydı, ilerleme',renk:'#0a5cff'},
- {id:'saglik',ad:'Sağlıklı yaşam',alt:'Uyku, su, beslenme',renk:'#00a05a'},
+ {id:'saglik',ad:'Sağlıklı yaşam',alt:'Uyku, su, hareket, enerji',renk:'#00a05a',hazir:true},
  {id:'berrak',ad:'Berrak düşünme',alt:'Ders, sabah odağı, akşam yansıtması',renk:'#00a3c4'},
  {id:'aliskanlik',ad:'Atomik alışkanlıklar',alt:'Alışkanlık serileri, %1 daha iyi',renk:'#ff6a3d'},
  {id:'moda',ad:'Moda ve stil',alt:'Gardırop, kombin, alışveriş listesi',renk:'#d63384'},
@@ -98,7 +102,7 @@ const ayKey=d=>(d||bugun()).slice(0,7);
 const ayAd=k=>new Date(k+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'});
 
 /* ---------- Depolama: claude.ai'de özel db, değilse bu cihaz ---------- */
-const BOS={profil:{ad:''},gelir:0,islemler:[],olaylar:[],sohbet:{finans:[]}};
+const BOS={profil:{ad:''},gelir:0,islemler:[],olaylar:[],sohbet:{finans:[],saglik:[]},saglik:{hedef:{uyku:7.5,su:8,adim:8000},gunler:{}}};
 let D=structuredClone(BOS),docRef=null,kayitZaman=null;
 const yerelOku=()=>{try{return JSON.parse(localStorage.getItem('asistanim')||'null')}catch(e){return null}};
 const yerelYaz=()=>{try{localStorage.setItem('asistanim',JSON.stringify(D))}catch(e){}};
@@ -130,7 +134,8 @@ function ortakBaglam(){
  const k=ayKey(),o=ayOzet(k),g=D.gelir;
  const katlar=Object.entries(o.kat).sort((a,b)=>b[1]-a[1]).map(([a,b])=>a+': '+TL(b)).join(', ')||'kayıt yok';
  const son=D.olaylar.slice(0,15).map(e=>'- '+e.t.slice(0,10)+' ['+(MODULLER.find(m=>m.id===e.modul)?.ad||e.modul)+'] '+e.metin).join('\n')||'- henüz yok';
- return 'ORTAK HAFIZA (Asistanım uygulamasından)\nKullanıcı: '+(D.profil.ad||'—')+'\nAylık net gelir: '+(g?TL(g):'girilmedi')+'\n'+ayAd(k)+' giderleri: toplam '+TL(o.top)+' (ihtiyaç '+TL(o.ihtiyac)+', istek '+TL(o.istek)+')\nKategoriler: '+katlar+'\nSon olaylar:\n'+son;
+ const sg=saglikOzet(7);
+ return 'ORTAK HAFIZA (Asistanım uygulamasından)\nKullanıcı: '+(D.profil.ad||'—')+'\nAylık net gelir: '+(g?TL(g):'girilmedi')+'\n'+ayAd(k)+' giderleri: toplam '+TL(o.top)+' (ihtiyaç '+TL(o.ihtiyac)+', istek '+TL(o.istek)+')\nKategoriler: '+katlar+'\nSon 7 gün sağlık ('+sg.n+' gün kayıtlı): ortalama uyku '+(sg.uyku??'—')+' saat, su '+(sg.su??'—')+' bardak, adım '+(sg.adim??'—')+', enerji '+(sg.enerji??'—')+'/5'+'\nSon olaylar:\n'+son;
 }
 
 /* ---------- Harcama ayrıştırma: "Market 850, benzin 1.200" ---------- */
@@ -161,8 +166,30 @@ function kocUyarilari(){
  return u;
 }
 
+/* ---------- Sağlıklı yaşam ---------- */
+function gunListesi(n){const a=[];for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);a.push(d.toISOString().slice(0,10))}return a}
+function saglikOzet(n){
+ const g=gunListesi(n).map(d=>D.saglik.gunler[d]).filter(Boolean);
+ const ort=k=>{const v=g.map(x=>x[k]).filter(x=>x!=null&&x!=='');return v.length?Math.round(v.reduce((a,b)=>a+ +b,0)/v.length*10)/10:null};
+ return {n:g.length,uyku:ort('uyku'),su:ort('su'),adim:ort('adim')!=null?Math.round(ort('adim')):null,enerji:ort('enerji')};
+}
+function saglikUyarilari(){
+ const o=saglikOzet(7),h=D.saglik.hedef,u=[];
+ if(!o.n){u.push(['','Bugünün kaydını gir; bir haftalık veriden sonra örüntüleri gösteririm.']);return u}
+ if(o.uyku!=null)u.push([o.uyku>=h.uyku?'yesil':o.uyku<6.5?'kirmizi':'','Son 7 gün ortalama uyku '+o.uyku+' saat (hedef '+h.uyku+').'+(o.uyku<h.uyku?' Yatış saatini 30 dakika öne çekmek en kolay kazanç.':'')]);
+ if(o.su!=null&&o.su<h.su)u.push(['','Su ortalaması '+o.su+' bardak; hedef '+h.su+'. Her öğünle bir bardak eklemek açığı kapatır.']);
+ if(o.adim!=null)u.push([o.adim>=h.adim?'yesil':'',(o.adim>=h.adim?'Hareket hedefin tutuyor: ':'Günlük adım ortalaması ')+o.adim.toLocaleString('tr-TR')+(o.adim<h.adim?' (hedef '+h.adim.toLocaleString('tr-TR')+'). Öğle arası 15 dakikalık yürüyüş yaklaşık 2.000 adım.':'.')]);
+ const g=gunListesi(14).map(d=>D.saglik.gunler[d]).filter(x=>x&&x.uyku&&x.enerji);
+ const az=g.filter(x=>x.uyku<6.5),cok=g.filter(x=>x.uyku>=7);
+ if(az.length>=2&&cok.length>=2){const e1=az.reduce((a,x)=>a+ +x.enerji,0)/az.length,e2=cok.reduce((a,x)=>a+ +x.enerji,0)/cok.length;if(e2-e1>=.8)u.push(['','Az uyuduğun günlerde enerjin '+e1.toFixed(1)+'/5, 7 saat üstünde '+e2.toFixed(1)+'/5. Uyku senin için en güçlü kaldıraç.'])}
+ const k=ayOzet(ayKey()),p=ayOzet(oncekiAy(ayKey()));const y1=k.kat['Yeme-içme']||0,y0=p.kat['Yeme-içme']||0;
+ if(y0&&y1>y0*1.25)u.push(['','Harcama takibine göre dışarıda yeme bu ay %'+Math.round((y1/y0-1)*100)+' arttı; hem bütçe hem beslenme için evde hazırlık günü planlayalım.']);
+ const bg=D.saglik.gunler[bugun()];if(bg&&bg.uyku&&bg.uyku<6)u.push(['kirmizi','Bugün az uyudun: önemli kararları ertele (HALT: aç, kızgın, yalnız, yorgunken karar verme).']);
+ return u;
+}
+
 /* ---------- Claude'a sorma ---------- */
-const PERSONA={finans:"Sen kullanıcının Finansal Koç'usun (Defter Tutucu + Denge Koçu). Türkçe konuş, para birimi TL. Kısa, net, yargısız ol. Öncelik sırası: 1) asgari ödemeler ve faturalar, 2) 1 aylık giderlik acil fon, 3) yüksek faizli borçlar (kart, KMH; çığ yöntemi), 4) 3-6 aylık acil fon, 5) BES ve uzun vade yatırım. Bütçede 50/30/20'yi kişiye uyarla. Enflasyonu hesaba kat: TL nakdin reel değer kaybı, borcun reel faizi. Somut en fazla 3 adım öner. Yatırım konusunda kesin getiri vaat etme; eğitim amaçlı konuş."};
+const PERSONA={finans:"Sen kullanıcının Finansal Koç'usun (Defter Tutucu + Denge Koçu). Türkçe konuş, para birimi TL. Kısa, net, yargısız ol. Öncelik sırası: 1) asgari ödemeler ve faturalar, 2) 1 aylık giderlik acil fon, 3) yüksek faizli borçlar (kart, KMH; çığ yöntemi), 4) 3-6 aylık acil fon, 5) BES ve uzun vade yatırım. Bütçede 50/30/20'yi kişiye uyarla. Enflasyonu hesaba kat: TL nakdin reel değer kaybı, borcun reel faizi. Somut en fazla 3 adım öner. Yatırım konusunda kesin getiri vaat etme; eğitim amaçlı konuş.",saglik:"Sen kullanıcının Sağlıklı Yaşam Koçu'sun. Türkçe, sıcak ama net konuş. Uyku, su, hareket, beslenme ve enerjiyi birlikte değerlendir; ortak hafızadaki harcama ve diğer modül kayıtlarıyla bağlantı kur (ör. dışarıda yeme harcaması ve beslenme, yoğun iş günleri ve uyku). Küçük, sürdürülebilir adımlar öner; en fazla 3 somut adım. Tıbbi teşhis koyma; ağrı, ilaç, ciddi belirti konularında doktora yönlendir."};
 let samplePromise=null;
 const sampleAl=()=>samplePromise??=(window.claude?.use?window.claude.use('sample').catch(()=>null):Promise.resolve(null));
 async function sor(modul,soru,kutu){
@@ -180,6 +207,19 @@ async function sor(modul,soru,kutu){
 async function kopyala(modul,soru,btn){
  const metin=PERSONA[modul]+'\n\n'+ortakBaglam()+'\n\nSorum: '+(soru||'Bu ayki durumumu değerlendirir misin?');
  try{await navigator.clipboard.writeText(metin);btn.textContent='Kopyalandı, Claude\'a yapıştır'}catch(e){btn.textContent='Kopyalanamadı'}
+}
+
+/* ---------- Ortak sohbet kutusu ---------- */
+function sohbetHTML(modul,ipucu,ornek){
+ const g=D.sohbet[modul]||[];
+ return `<h2>Koça sor</h2><div class="sohbet">${g.length?g.slice(-12).map(m=>`<div class="msj ${m.role==='user'?'ben':'koc'}">${esc(m.content)}</div>`).join(''):`<p class="soft">${ipucu}</p>`}</div>
+ <form class="panel" id="sf"><label for="soru">Sorun</label><textarea id="soru" rows="3" placeholder="${ornek}"></textarea>
+ <div class="sira"><button class="btn">Sor</button><button type="button" class="btn ikincil" id="kopya">Kopyala ve Claude'da aç</button></div>
+ <p class="not">Kopyalanan metni <a href="https://claude.ai/new">Claude</a>'a, ilgili koç projene yapıştırabilirsin.</p></form>`;
+}
+function sohbetBagla(modul){
+ document.getElementById('sf').onsubmit=e=>{e.preventDefault();const q=document.getElementById('soru').value.trim();if(q)sor(modul,q)};
+ document.getElementById('kopya').onclick=e=>kopyala(modul,document.getElementById('soru').value.trim(),e.target);
 }
 
 /* ---------- Ekranlar ---------- */
@@ -243,20 +283,40 @@ function finansEkrani(){
  hatRengi('finans');
  const k=ayKey(),o=ayOzet(k),g=D.gelir;
  const hedef=[['İhtiyaç (%50)',o.ihtiyac,g*.5],['İstek (%30)',o.istek,g*.3],['Birikim (%20)',Math.max(0,g-o.top),g*.2]];
- const g2=D.sohbet.finans||[];
  app.innerHTML=`${geriBtn}<div class="hatbar"></div><h1>Finans koçu</h1>
  <p class="soft">Bütçe 50/30/20 kuralına göre. Öncelik sırası: faturalar, 1 aylık acil fon, yüksek faizli borç, 3-6 aylık fon, yatırım.</p>
  <div class="iki"><div><h2>${esc(ayAd(k))} değerlendirmesi</h2>${kocUyarilari().map(([c,t])=>`<p class="uyari ${c}">${esc(t)}</p>`).join('')}
  <h2>Bütçe hedefleri</h2>${g?hedef.map(([a,v,h])=>`<div class="bar"><span>${a}</span><span class="iz"><i class="${a.startsWith('Birikim')?'':v>h?'asim':''}" style="width:${Math.min(100,v/Math.max(1,h)*100)}%"></i></span><span class="tutar">${TL(v)} / ${TL(h)}</span></div>`).join(''):''}
  <form class="panel" id="gf" style="margin-top:12px"><label for="gelir">Aylık net gelir (TL)</label><div class="sira" style="margin:0"><input id="gelir" inputmode="numeric" value="${g||''}" style="flex:1;width:auto"><button class="btn">Kaydet</button></div></form></div>
- <div><h2>Koça sor</h2><div class="sohbet">${g2.length?g2.slice(-12).map(m=>`<div class="msj ${m.role==='user'?'ben':'koc'}">${esc(m.content)}</div>`).join(''):'<p class="soft">Koç bu ayın harcamalarını ve diğer modüllerin son kayıtlarını görerek cevap verir.</p>'}</div>
- <form class="panel" id="sf"><label for="soru">Sorun</label><textarea id="soru" rows="3" placeholder="Bu ay nerede kısabilirim?"></textarea>
- <div class="sira"><button class="btn">Sor</button><button type="button" class="btn ikincil" id="kopya">Kopyala ve Claude'da aç</button></div>
- <p class="not">Kopyalanan metni <a href="https://claude.ai/new">Claude</a>'a, Finans Koçu projene yapıştırabilirsin.</p></form></div></div>`;
+ <div>${sohbetHTML('finans','Koç bu ayın harcamalarını ve diğer modüllerin son kayıtlarını görerek cevap verir.','Bu ay nerede kısabilirim?')}</div></div>`;
  document.getElementById('gf').onsubmit=e=>{e.preventDefault();const v=sayi(document.getElementById('gelir').value||'0')||0;D.gelir=v;olay('finans','Aylık net gelir güncellendi: '+TL(v));kaydet();ciz()};
- document.getElementById('sf').onsubmit=e=>{e.preventDefault();const q=document.getElementById('soru').value.trim();if(q)sor('finans',q)};
- document.getElementById('kopya').onclick=e=>kopyala('finans',document.getElementById('soru').value.trim(),e.target);
- const sb=app.querySelector('.sohbet');sb.lastElementChild?.scrollIntoView?.({block:'nearest'});
+ sohbetBagla('finans');
+}
+
+function saglikEkrani(){
+ hatRengi('saglik');
+ const h=D.saglik.hedef,gun=bugun(),b=D.saglik.gunler[gun]||{},gunler=gunListesi(7);
+ const hucre=(v,hd)=>{const p=v==null||v===''?0:Math.min(1,v/hd);return `<i style="opacity:${v==null||v===''?1:.25+p*.75};background:${v==null||v===''?'var(--line)':'var(--hat)'}"></i>`};
+ const satir=(ad,k,hd)=>`<div class="hafta"><span>${ad}</span>${gunler.map(d=>hucre(D.saglik.gunler[d]?.[k],hd)).join('')}</div>`;
+ const alan=(id,ad,birim,step,max)=>`<div><label for="${id}">${ad}</label><input id="${id}" type="number" inputmode="decimal" step="${step}" min="0" max="${max}" value="${esc(b[id]??'')}" placeholder="${birim}"></div>`;
+ app.innerHTML=`${geriBtn}<div class="hatbar"></div><h1>Sağlıklı yaşam</h1>
+ <p class="soft">Hedefler: ${h.uyku} saat uyku, ${h.su} bardak su, ${h.adim.toLocaleString('tr-TR')} adım.</p>
+ <div class="iki"><div><h2>Son 7 gün</h2><div class="panel"><div class="hafta gunbas"><span></span>${gunler.map(d=>`<b>${esc(new Date(d).toLocaleDateString('tr-TR',{weekday:'short'}))}</b>`).join('')}</div>
+ ${satir('Uyku','uyku',h.uyku)}${satir('Su','su',h.su)}${satir('Adım','adim',h.adim)}${satir('Enerji','enerji',5)}${satir('Beslenme','beslenme',5)}
+ <p class="not">Koyu kare hedefe yakın, açık kare uzak, gri kayıt yok.</p></div>
+ <h2>Koçun notları</h2>${saglikUyarilari().map(([c,t])=>`<p class="uyari ${c}">${esc(t)}</p>`).join('')}</div>
+ <div><h2>Bugün</h2><form class="panel" id="hf"><div class="alanlar">${alan('uyku','Uyku','saat',.5,16)}${alan('su','Su','bardak',1,30)}${alan('adim','Adım','adım',100,60000)}${alan('kilo','Kilo','kg',.1,300)}
+ ${alan('enerji','Enerji','1-5',1,5)}${alan('beslenme','Beslenme','1-5',1,5)}</div>
+ <label for="snot" style="margin-top:10px">Not</label><input id="snot" value="${esc(b.not??'')}" placeholder="Öğle yemeğini atladım, akşam yürüdüm">
+ <div class="sira"><button class="btn">Bugünü kaydet</button></div></form>
+ ${sohbetHTML('saglik','Koç son iki haftanı ve harcama gibi diğer modüllerin kayıtlarını görerek cevap verir.','Enerjim öğleden sonra düşüyor, ne yapabilirim?')}</div></div>`;
+ document.getElementById('hf').onsubmit=e=>{e.preventDefault();
+  const v={};['uyku','su','adim','kilo','enerji','beslenme'].forEach(k=>{const x=document.getElementById(k).value;if(x!=='')v[k]=+x});
+  const n=document.getElementById('snot').value.trim();if(n)v.not=n;
+  D.saglik.gunler[gun]=v;
+  olay('saglik','Günlük kayıt: '+[v.uyku!=null&&v.uyku+' sa uyku',v.su!=null&&v.su+' bardak su',v.adim!=null&&v.adim+' adım',v.enerji!=null&&'enerji '+v.enerji+'/5',n].filter(Boolean).join(', '));
+  kaydet();ciz()};
+ sohbetBagla('saglik');
 }
 
 function yakindaEkrani(m){
@@ -266,7 +326,7 @@ function yakindaEkrani(m){
 
 function ciz(){
  const h=location.hash.slice(1),m=MODULLER.find(x=>x.id===h);
- if(h==='harcama')harcamaEkrani();else if(h==='finans')finansEkrani();else if(m)yakindaEkrani(m);else anaEkran();
+ if(h==='harcama')harcamaEkrani();else if(h==='finans')finansEkrani();else if(h==='saglik')saglikEkrani();else if(m)yakindaEkrani(m);else anaEkran();
 }
 let sonHash=location.hash;
 addEventListener('hashchange',()=>{if(location.hash!==sonHash){sonHash=location.hash;scrollTo(0,0)}ciz()});
